@@ -26,20 +26,33 @@ Arquivo: `<raiz>/<ano>/<Mês>/<Semana>/<YYYY-MM-DD>.md`
 
 ## Formato
 
-Bullets curtos, agrupados por projeto/cliente/tema. Sub-itens com TAB. Sem título, sem data no corpo, sem prosa.
+3 níveis, sub-itens com TAB. Sem título, sem data no corpo, sem prosa.
 
 ```
+* Google (Gemini B2C)
+	* GOOGLE-LQKBKAX5: region X
+		* Validei tabela X region
+		* Criei 01-region-twitter com diff UNKNOWN
+		* Pendente: carregar historico
+
+	* GOOGLE-RFJ98HS5: pc_country crossplan
+		* Fallback do country da planilha
+
 * Openx
-	* Troca relatorio de truview
-	* Reprocessamento de contas
-
-* LATAM
-	* fix cors no stagging
+	* OPENX-P3PXGPH9: imageURL NULL Meta
+		* Causa: auth_error get_video_info
 ```
+
+- Nível 1: grupo (cliente, API ou tema).
+- Nível 2: task (ID do chamado + título curto; sem chamado, só título curto do assunto).
+- Nível 3: o que foi feito, 1 a 3 bullets curtos, só o resultado. Sem causa, SQL, números ou nomes de arquivo, a menos que essenciais.
+- `Pendente: ...` como último bullet da task, só se houver.
+- Linha em branco entre tasks do mesmo grupo e entre grupos.
 
 ## Regras
 
 - Frases curtas, estilo anotação; sem explicação longa.
-- Um bloco por projeto; se o projeto já tem bloco no arquivo, acrescente nele.
+- Grupo já existe no arquivo: acrescente a task dentro dele. Task já existe: acrescente bullets nela.
+- Não reescreva nem reformate o conteúdo antigo do arquivo.
 - Itens marcados com `x - ` no arquivo são pendências concluídas: preserve.
 - Escreva em português.
