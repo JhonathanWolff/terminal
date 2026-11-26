@@ -24,6 +24,10 @@
         "resource": "orchestration",
         "collection_id": "reportsuites"
     },
+    "wakefbits": {
+        "resource": "orchestration",
+        "collection_id": "accounts"
+    },
     "globoads": {
         "resource": "get_data",
         "collection_id": "accounts"
