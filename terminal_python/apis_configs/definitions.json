@@ -8,6 +8,11 @@
         "resource":"get_data",
         "collection_id":"accounts"
     },
+
+    "openai":{
+        "resource":"get_data",
+        "collection_id":"accounts"
+    },
     "kwaiads": {
         "resource": "get_data",
         "collection_id" : "accounts"

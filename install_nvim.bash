@@ -6,13 +6,12 @@ sudo npm install -g n && sudo n stable && sudo npm install tree-sitter-cli -g
 
 cd $HOME
 
-sudo mkdir -p ~/.config
-git clone https://github.com/JhonathanWolff/terminal.git
-sudo cp -r $HOME/terminal/nvim ~/.config/ 
-rm -rf $HOME/terminal
+mkdir -p ~/.config
+git clone https://github.com/JhonathanWolff/nvim.git $HOME/.config/nvim
 
 sudo apt upgrade -y
-wget https://github.com/neovim/neovim/releases/download/v0.11.5/nvim-linux-x86_64.tar.gz
+NVIM_VERSION="0.13.0"
+wget "https://github.com/neovim/neovim/releases/download/v${NVIM_VERSION}/nvim-linux-x86_64.tar.gz"
 tar -xf nvim-linux-x86_64.tar.gz
 sudo cp -r nvim-linux-x86_64/* "/usr/local/" && rm -rf nvim-linux-x86_64 nvim-linux-x86_64.tar.gz
 
