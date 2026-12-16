@@ -74,18 +74,8 @@ sudo apt-get update -y
 sudo apt-get install -y eza
 
 
-NVIM_VERSION="0.11.5"
-sudo apt upgrade -y
-wget "https://github.com/neovim/neovim/releases/download/v${NVIM_VERSION}/nvim-linux-x86_64.tar.gz"
-tar -xf nvim-linux-x86_64.tar.gz
-sudo cp -r nvim-linux-x86_64/* "/usr/local/" && rm -rf nvim-linux-x86_64 nvim-linux-x86_64.tar.gz
-
-#Install Lua
-curl -L -R -O https://www.lua.org/ftp/lua-5.5.0.tar.gz && tar zxf lua-5.5.0.tar.gz && cd lua-5.5.0 && sudo make all test && sudo cp src/lua /usr/bin && sudo cp src/luac /usr/bin && sudo cp src/*.h /usr/include/
-
-#Install luaRocks
-wget https://luarocks.org/releases/luarocks-3.13.0.tar.gz &&  tar zxpf luarocks-3.13.0.tar.gz &&  cd luarocks-3.13.0 && sudo ./configure && sudo make && sudo make install &&  sudo luarocks install luasocket
-
+#nvim + lua + luarocks + config
+bash $TERMINAL/install_nvim.bash
 
 #install live reload for html file
 sudo npm i reload -g
@@ -151,8 +141,6 @@ EOF
 
 cd $HOME
 sudo mkdir -p $HOME/.config/zsh/plugins
-#sudo cp -r $TERMINAL/nvim $HOME/.config/
-sudo git clone https://github.com/JhonathanWolff/nvim.git $HOME/.config/nvim
 sudo cp $TERMINAL/tmux/.tmux.conf $HOME/.tmux.conf
 sudo cp $TERMINAL/terminal/.bashrc $HOME/.bashrc
 sudo cp $TERMINAL/terminal/.zshrc $HOME/.zshrc
