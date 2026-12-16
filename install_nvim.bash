@@ -7,7 +7,7 @@ sudo npm install -g n && sudo n stable && sudo npm install tree-sitter-cli -g
 cd $HOME
 
 mkdir -p ~/.config
-git clone https://github.com/JhonathanWolff/nvim.git $HOME/.config/nvim
+git clone -b nvim-0.13.0 https://github.com/JhonathanWolff/nvim.git $HOME/.config/nvim
 
 sudo apt upgrade -y
 NVIM_VERSION="0.13.0"
