@@ -16,7 +16,7 @@ alias vi='nvim'
 
 
 #Alias WSl
-alias open='explorer.exe'
+open() { [ $# -eq 0 ] && explorer.exe . || explorer.exe "$(wslpath -w "$1")"; }
 alias clip='clip.exe'
 
 #Font : FireCode Nerd Font
