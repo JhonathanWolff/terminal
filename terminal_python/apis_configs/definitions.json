@@ -288,5 +288,9 @@
     "appleads": {
         "resource": "orchestration",
         "collection_id": "accounts"
+    },
+    "vtexstock": {
+        "resource": "orchestration",
+        "collection_id": "accounts"
     }
 }
