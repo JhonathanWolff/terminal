@@ -1,6 +1,6 @@
 ---
-name: personal-review-loop
-description: Revisa o trabalho recém-feito, corrige os problemas claros e repete no máximo duas vezes, tudo nativo (sem agentes). Use para /personal-review-loop.
+name: review-loop
+description: Revisa o trabalho recém-feito, corrige os problemas claros e repete no máximo duas vezes, tudo nativo (sem agentes). Use para /review-loop.
 disable-model-invocation: true
 ---
 

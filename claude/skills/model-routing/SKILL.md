@@ -1,5 +1,5 @@
 ---
-name: personal-model-routing
+name: model-routing
 description: Use Opus 5.5 for plans and Haiku for simple agent tasks
 ---
 

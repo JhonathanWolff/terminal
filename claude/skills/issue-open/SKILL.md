@@ -1,5 +1,5 @@
 ---
-name: personal-issue-open
+name: issue-open
 description: abre uma issue no repositório atual com gh issue create, descrevendo objetivo, marcos, cenário atual e o que precisa ser feito, sem detalhar código
 disable-model-invocation: true
 ---

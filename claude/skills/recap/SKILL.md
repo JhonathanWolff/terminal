@@ -1,6 +1,6 @@
 ---
-name: personal-recap
-description: Recap de 2 a 3 frases do trabalho recente da sessão. Use para /personal-recap.
+name: recap
+description: Recap de 2 a 3 frases do trabalho recente da sessão. Use para /recap.
 disable-model-invocation: true
 ---
 

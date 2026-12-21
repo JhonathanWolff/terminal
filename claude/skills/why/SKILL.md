@@ -1,6 +1,6 @@
 ---
-name: personal-why
-description: Explica por que um código é como é, a partir de commits e discussões de PR. Use para /personal-why <alvo>.
+name: why
+description: Explica por que um código é como é, a partir de commits e discussões de PR. Use para /why <alvo>.
 disable-model-invocation: true
 ---
 

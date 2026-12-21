@@ -1,6 +1,6 @@
 ---
-name: personal-unslop
-description: Remove "cara de IA" de um texto (PR, docs, commit, write-up). Use para /personal-unslop, com o texto em $ARGUMENTS ou o último texto escrito na conversa.
+name: unslop
+description: Remove "cara de IA" de um texto (PR, docs, commit, write-up). Use para /unslop, com o texto em $ARGUMENTS ou o último texto escrito na conversa.
 disable-model-invocation: true
 ---
 

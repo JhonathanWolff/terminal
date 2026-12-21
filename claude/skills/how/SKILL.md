@@ -1,6 +1,6 @@
 ---
-name: personal-how
-description: Explica como uma parte do código funciona. Use para /personal-how <pergunta ou área>.
+name: how
+description: Explica como uma parte do código funciona. Use para /how <pergunta ou área>.
 disable-model-invocation: true
 ---
 

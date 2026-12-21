@@ -1,6 +1,6 @@
 ---
-name: personal-bro
-description: Reexplica a última mensagem em linguagem humana simples, sem jargão. Use para /personal-bro.
+name: bro
+description: Reexplica a última mensagem em linguagem humana simples, sem jargão. Use para /bro.
 disable-model-invocation: true
 ---
 

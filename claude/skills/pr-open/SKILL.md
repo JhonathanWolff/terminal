@@ -1,5 +1,5 @@
 ---
-name: personal-pr-open
+name: pr-open
 description: abre uma PR do repositório atual com gh pr create, título do objetivo e descrição curta
 disable-model-invocation: true
 ---

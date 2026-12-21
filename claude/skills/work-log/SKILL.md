@@ -1,5 +1,5 @@
 ---
-name: personal-work-log
+name: work-log
 description: resume em bullets o que foi feito na sessão e grava no diário de trabalho (ano/mês/semana/dia), com wikilinks para o graph view do Obsidian
 disable-model-invocation: true
 ---

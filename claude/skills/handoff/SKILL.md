@@ -1,5 +1,5 @@
 ---
-name: personal-handoff
+name: handoff
 description: create or updated HANDOFF_YYYYMMDD.md for the next agent or a clean context
 disable-model-invocation: true
 ---
