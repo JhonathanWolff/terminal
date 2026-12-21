@@ -1,5 +1,5 @@
 ---
-name: issue-open-detailed
+name: personal-issue-open-detailed
 description: abre uma issue detalhada no repositório atual com gh issue create, para bug (com passos de reprodução, evidências, impacto) ou feature/melhoria (comportamento esperado, ajustes, critérios de aceite), sem prescrever a implementação
 disable-model-invocation: true
 ---

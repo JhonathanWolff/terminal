@@ -1,5 +1,5 @@
 ---
-name: agent-or-native
+name: personal-agent-or-native
 description: Antes de disparar agentes ou subagentes, pergunta se o usuário quer usar agentes ou rodar nativamente
 ---
 
