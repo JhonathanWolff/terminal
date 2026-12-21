@@ -73,6 +73,13 @@ function find_methods {
   find .  | grep -E "\.bash$" | xargs -I {} rg -o   "function ([0-9A-z_]+)" {} | sed "s/function//g"
 }
 
+# Non-interactive helpers (private, no docstring): fzf only when there is a TTY.
+# Flags use zparseopts: --flag value | --flag=value (value comes back as "=value", strip with ${x#=}).
+function _fzf {
+  [[ -t 2 ]] || return 1
+  fzf "$@"
+}
+
 #call work_time_to_create env
 work_time
 

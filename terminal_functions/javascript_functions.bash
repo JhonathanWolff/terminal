@@ -41,18 +41,22 @@ EOF
 }
 
 #: Run a chosen package.json script
-#: Usage: npm_package
-#: Lists the scripts (fzf; the preview shows the command) and runs npm run <script>.
+#: Usage: npm_package [--script <name>]
+#:   --script  script name. Without it lists the scripts (fzf; the preview shows the command).
+#: Runs npm run <script>.
 function npm_package() {
 
-    script=$(jq -r '.scripts | to_entries[] | .key + "##" + .value' package.json \
-      | fzf-tmux -p 80%,60% -- \
+    local -A o; zparseopts -D -E -A o -- -script:
+    local script=${o[--script]#=}
+    script=${script:-$(jq -r '.scripts | to_entries[] | .key + "##" + .value' package.json \
+      | _fzf --tmux 80%,60% \
             -m \
             --delimiter="##" \
             --with-nth=1 \
             --preview='echo {2}' \
             --preview-window=right:50% \
-      | awk -F'##' '{print $1}')
+      | awk -F'##' '{print $1}')}
+    [[ -n $script ]] || { echo "missing --script" >&2; return 1; }
 
     npm run "$script"
 }

@@ -48,104 +48,74 @@ GCP_REGIONS=(
 
 
 #: Run Cloud Build triggers across projects
-#: Usage: cloudbuild_republish [branch]
-#:   [branch]  optional, default main.
-#: Picks projects (fzf multi) and, on the first one, the triggers; runs the same triggers in every project.
-#: Region us-central1 (southamerica-east1 for tegrainc projects).
+#: Usage: cloudbuild_republish [branch] [--branch <b>] [--projects <p1,p2>] [--triggers <t1,t2>]
+#:   [branch]    optional, default main (same as --branch).
+#:   --projects  comma list. Without it picks projects (fzf multi).
+#:   --triggers  comma list. Without it picks triggers on the first project (fzf multi).
+#: Non-interactive: pass --projects and --triggers (no TTY and missing flag = error).
+#: Runs the same triggers in every project. Region us-central1 (southamerica-east1 for tegrainc projects).
 function cloudbuild_republish {
-
-  REGION="us-central1"
-  TRIGGERS=()
-
-  BRANCH="main"
-  if [ ! "$#" -eq 0 ];
-  then
-      BRANCH="$1"
-  fi
-  echo "Publishing on branch ${BRANCH}"
-
-  for PROJECT_ID in $(gcloud projects list --format="value(projectId)" | fzf --tmux -m);
-  do
-
-    REGION="us-central1"
-    if  echo "${PROJECT_ID}" | grep -q "tegrainc";
-    then
-        REGION="southamerica-east1"
-    fi
-
-    echo "${REGION}"
-    if [[ -z "${TRIGGERS[@]}" ]]; then
-      for TRIGGER_NAME in $(gcloud builds triggers list --region="$REGION" --project "${PROJECT_ID}" --format="value(name)" | fzf --tmux -m);
-      do
-        TRIGGERS+=("${TRIGGER_NAME}")
-      done
-    fi
-
-    for EXECUTE_TRIGGER in "${TRIGGERS[@]}";
-    do
-      echo "${EXECUTE_TRIGGER} --> ${PROJECT_ID}"
-      gcloud builds triggers run "${EXECUTE_TRIGGER}" --branch="${BRANCH}" --project="${PROJECT_ID}" --region="${REGION}" 1>/dev/null
-    done
-
-  done
-
+  _cloudbuild_run 0 "$@"
 }
 
 #: Run Cloud Build triggers with _FORCE_BUILD=true
-#: Usage: cloudbuild_publish_new [branch]
-#:   [branch]  optional, default main.
-#: Like cloudbuild_republish, but passes --substitutions=_FORCE_BUILD=true. Does not work for tegra projects.
+#: Usage: cloudbuild_publish_new [branch] [--branch <b>] [--projects <p1,p2>] [--triggers <t1,t2>]
+#: Same flags as cloudbuild_republish, but passes --substitutions=_FORCE_BUILD=true. Does not work for tegra projects.
 function cloudbuild_publish_new {
+  _cloudbuild_run 1 "$@"
+}
 
-  REGION="us-central1"
-  TRIGGERS=()
-
-  BRANCH="main"
-  if [ ! "$#" -eq 0 ];
-  then
-      BRANCH="$1"
-  fi
+# private: _cloudbuild_run <force 0|1> [args of cloudbuild_republish]
+function _cloudbuild_run {
+  local force=$1; shift
+  local -A o; zparseopts -D -E -A o -- -branch: -projects: -triggers:
+  local BRANCH=${o[--branch]#=}; BRANCH=${BRANCH:-${1:-main}}
+  local projects=(${(s:,:)${o[--projects]#=}}) triggers=(${(s:,:)${o[--triggers]#=}}) PROJECT_ID REGION t subs=()
+  (( force )) && subs=(--substitutions="_FORCE_BUILD=true")
+  (( $#projects )) || projects=(${(f)"$(gcloud projects list --format='value(projectId)' | _fzf --tmux -m)"})
+  (( $#projects )) || { echo "missing --projects" >&2; return 1; }
   echo "Publishing on branch ${BRANCH}"
 
-  for PROJECT_ID in $(gcloud projects list --format="value(projectId)" | fzf --tmux -m);
-  do
-
-    if  echo "${PROJECT_ID}" | grep -q "tegra";
-    then
-      echo "PROJETO DE TEGRA NA DA PRA USAR O BUILD AINDA!"
-      exit 0
+  for PROJECT_ID in $projects; do
+    REGION="us-central1"
+    if (( force )); then
+      [[ $PROJECT_ID == *tegra* ]] && { echo "PROJETO DE TEGRA NA DA PRA USAR O BUILD AINDA!" >&2; return 1; }
+    else
+      [[ $PROJECT_ID == *tegrainc* ]] && REGION="southamerica-east1"
     fi
 
-    if [[ -z "${TRIGGERS[@]}" ]]; then
-      for TRIGGER_NAME in $(gcloud builds triggers list --region="$REGION" --project "${PROJECT_ID}" --format="value(name)" | fzf --tmux -m);
-      do
-        TRIGGERS+=("${TRIGGER_NAME}")
-      done
+    if (( ! $#triggers )); then
+      triggers=(${(f)"$(gcloud builds triggers list --region="$REGION" --project "$PROJECT_ID" --format='value(name)' | _fzf --tmux -m)"})
+      (( $#triggers )) || { echo "missing --triggers" >&2; return 1; }
     fi
 
-    for EXECUTE_TRIGGER in "${TRIGGERS[@]}";
-    do
-      echo "${EXECUTE_TRIGGER} --> ${PROJECT_ID}"
-      gcloud builds triggers run "${EXECUTE_TRIGGER}" --project="${PROJECT_ID}" --region="${REGION}" --substitutions="_FORCE_BUILD=true" --branch="${BRANCH}" 1>/dev/null
+    for t in $triggers; do
+      echo "${t} --> ${PROJECT_ID}"
+      gcloud builds triggers run "$t" --branch="$BRANCH" --project="$PROJECT_ID" --region="$REGION" "${subs[@]}" 1>/dev/null
     done
-
   done
-
 }
 
 
 
 #: Authenticated POST to a Cloud Function with saved payloads
-#: Usage: gcp_curl_post [-n <file>] [-r <region>] [-s]
+#: Usage: gcp_curl_post [-n <file>] [-r <region>] [-s] [--project <p>] [--region <r>] [--url <url>] [--payload <f1,f2>] [--no-edit]
 #:   -n <file>    opens ~/.payloads/<file> in nvim (create/edit a payload)
-#:   -r <region>  region (default us-central1)
+#:   -r <region>  region (default us-central1; same as --region)
 #:   -s           picks the body of a Cloud Scheduler POST job (fzf, preview decodes base64 to json)
-#: Then picks project, function (URL) and payloads from ~/.payloads (fzf multi), opens each in nvim and POSTs with an identity token.
+#:   --project    project id. Without it picks (fzf).
+#:   --url        function URL. Without it picks (fzf).
+#:   --payload    comma list of files in ~/.payloads (or absolute paths). Without it picks (fzf multi).
+#:   --no-edit    do not open nvim on each payload (never opens it without a TTY).
+#: Non-interactive: --project --url --payload. POSTs each payload with an identity token.
 function gcp_curl_post {
 
-    REGION="us-central1"
-    PROJECT=$(gcloud projects list --format="value(projectId)" | fzf --tmux 90% --prompt="Selecione o Projeto> ")
-    PAYLOAD_PATH="$HOME/.payloads"
+    local -A o; zparseopts -D -E -A o -- -project: -region: -url: -payload: -no-edit
+    local REGION=${o[--region]#=}; REGION=${REGION:-us-central1}
+    local PROJECT=${o[--project]#=}
+    PROJECT=${PROJECT:-$(gcloud projects list --format="value(projectId)" | _fzf --tmux 90% --prompt="Selecione o Projeto> ")}
+    [[ -n $PROJECT ]] || { echo "missing --project" >&2; return 1; }
+    local PAYLOAD_PATH="$HOME/.payloads" OPTIND=1 flag SCHEDULER PAYLOAD URL PAYLOAD_FILE files=()
     mkdir -p "${PAYLOAD_PATH}"
     while getopts "s:n:r:" flag;
     do
@@ -172,15 +142,20 @@ function gcp_curl_post {
         esac
     done
 
+    URL=${o[--url]#=}
+    URL=${URL:-$(gcloud functions list --project $PROJECT --format="value(url)" | _fzf --tmux 90%)}
+    [[ -n $URL ]] || { echo "missing --url" >&2; return 1; }
 
-    ARRAY_FILES=($(find $PAYLOAD_PATH -type f))
+    if [[ -n ${o[--payload]} ]]; then
+      local f; for f in ${(s:,:)${o[--payload]#=}}; do [[ $f == /* ]] || f="${PAYLOAD_PATH}/${f}"; files+=("$f"); done
+    else
+      files=(${(f)"$(find $PAYLOAD_PATH -type f | _fzf --tmux 90% -m --preview="batcat --color always {}" --prompt="Selecione o payload> ")"})
+    fi
+    (( $#files )) || { echo "missing --payload" >&2; return 1; }
 
-    URL=$(gcloud functions list --project $PROJECT --format="value(url)" | fzf --tmux 90%)
-    TOKEN=$(gcloud auth print-identity-token)
-
-    for PAYLOAD_FILE in $( for item in "${ARRAY_FILES[@]}"; do echo $item ; done | fzf --tmux 90% -m --preview="batcat --color always {}" --prompt="Selecione o payload> ");
+    for PAYLOAD_FILE in $files;
     do
-      nvim $PAYLOAD_FILE
+      (( ! ${+o[--no-edit]} )) && [[ -t 2 ]] && nvim $PAYLOAD_FILE
       PAYLOAD=$(cat $PAYLOAD_FILE)
       echo $PAYLOAD | jq
       curl -X POST "$URL" \
@@ -190,18 +165,24 @@ function gcp_curl_post {
 
     done
 
-
 }
 
 #: ADC login impersonating a service account
-#: Usage: gcp_impersonate
-#: Picks project(s) and service account (fzf) and runs gcloud auth application-default login --impersonate-service-account.
+#: Usage: gcp_impersonate [--projects <p1,p2>] [--sa <email>]
+#:   --projects  comma list. Without it picks (fzf).
+#:   --sa        service account email (used for every project). Without it picks per project (fzf).
+#: Runs gcloud auth application-default login --impersonate-service-account.
 function gcp_impersonate {
 
-        for PROJECT in $(gcloud projects list --format="value(projectId)" | fzf --tmux );
+        local -A o; zparseopts -D -E -A o -- -projects: -sa:
+        local projects=(${(s:,:)${o[--projects]#=}}) PROJECT SA=${o[--sa]#=}
+        (( $#projects )) || projects=(${(f)"$(gcloud projects list --format='value(projectId)' | _fzf --tmux)"})
+        (( $#projects )) || { echo "missing --projects" >&2; return 1; }
+        for PROJECT in $projects;
         do
-            SA=$(gcloud iam service-accounts list --project="${PROJECT}" --format="value(email)" | fzf --tmux)
-            gcloud auth application-default login --impersonate-service-account="${SA}"
+            local sa=${SA:-$(gcloud iam service-accounts list --project="${PROJECT}" --format="value(email)" | _fzf --tmux)}
+            [[ -n $sa ]] || { echo "missing --sa" >&2; return 1; }
+            gcloud auth application-default login --impersonate-service-account="${sa}"
         done
 }
 
@@ -219,52 +200,60 @@ function gcp_sa_sheets_credentials {
 }
 
 #: Add IAM roles to users/SAs across projects
-#: Usage: iam_add [-u]
-#:   -u  clears and rebuilds the roles cache (gcp_roles.json)
-#: Picks projects and roles (fzf multi), asks for the users and whether they are service accounts.
+#: Usage: iam_add [-u] [--projects <p1,p2>] [--roles <r1,r2>] [--users <u1,u2>] [--sa <u1,u2>]
+#:   -u          clears and rebuilds the roles cache (gcp_roles.json)
+#:   --projects  comma list. Without it picks (fzf multi).
+#:   --roles     comma list of role names (roles/viewer,...). Without it picks (fzf multi).
+#:   --users     comma list of emails. Without it asks (read).
+#:   --sa        comma list of the --users that are service accounts. Without a TTY, others are users.
+#: Emails matching wppmediaservices|cherry|fbiz|wppmedia|wppcommerce are always users.
+#: Non-interactive: --projects --roles --users [--sa].
 function iam_add {
 
-    if [ $# -eq 0 ];
-    then
-      UPDATE_CACHE=""
-    else
-      UPDATE_CACHE=$1
-    fi
+    local -A o; zparseopts -D -E -A o -- u -projects: -roles: -users: -sa:
+    local CACHE="${HOME}/terminal/terminal_functions/gcp_roles.json"
+    local PROJECTS=(${(s:,:)${o[--projects]#=}}) ROLES=(${(s:,:)${o[--roles]#=}}) GCP_USERS=(${(s:,:)${o[--users]#=}}) SA_LIST=(${(s:,:)${o[--sa]#=}})
+    local PRINT_ROLE USER_EMAIL IS_SA ORIGINAL_EMAIL PROJECT_ID ROLE selected
 
-    if [ "${UPDATE_CACHE}" = "-u" ];
+    if (( ${+o[-u]} ));
     then
       echo "Clearing Roles Cache..."
-      rm "${HOME}/terminal/terminal_functions/gcp_roles.json"
+      rm -f "${CACHE}"
     fi
 
-   if [ ! -e "${HOME}/terminal/terminal_functions/gcp_roles.json" ];
-   then
-     echo "Populating GCP Roles...."
-     gcloud iam roles list --format=json | jq -c '.[]'  >> "${HOME}/terminal/terminal_functions/gcp_roles.json"
-     echo "Populating GCP Organization Roles...."
-     gcloud iam roles list --organization 239620507249 --format=json | jq -c '.[]'  >> "${HOME}/terminal/terminal_functions/gcp_roles.json"
-   fi
+    (( $#PROJECTS )) || PROJECTS=(${(f)"$(gcloud projects list --format='value(PROJECT_ID)' | _fzf --tmux 90% -m --prompt='Projetos> ')"})
+    (( $#PROJECTS )) || { echo "missing --projects" >&2; return 1; }
 
-    PROJECTS=$(gcloud projects list --format="value(PROJECT_ID)" | fzf --tmux 90% -m --prompt="Projetos> ")
-    ROLES=$(
-    jq -r '. | .title +" >" + .name ' "${HOME}/terminal/terminal_functions/gcp_roles.json" | \
-    fzf -m --tmux 90% --prompt='Roles> ' \
-    --preview-window=bottom:15% \
-      --preview "selected_name=\$(echo {} | cut -d '>' -f 2); \
-                jq -r --arg name \"\$selected_name\" 'select(.name == \$name) | .description' ${HOME}/terminal/terminal_functions/gcp_roles.json"
-              )
-    PROJECTS=($(echo $PROJECTS))
-    ROLES=$( echo $ROLES | cut -d '>' -f 2)
-    ROLES=($(echo $ROLES))
+    if (( ! $#ROLES )); then
+      if [ ! -e "${CACHE}" ];
+      then
+        echo "Populating GCP Roles...."
+        gcloud iam roles list --format=json | jq -c '.[]'  >> "${CACHE}"
+        echo "Populating GCP Organization Roles...."
+        gcloud iam roles list --organization 239620507249 --format=json | jq -c '.[]'  >> "${CACHE}"
+      fi
+      selected=$(jq -r '. | .title +" >" + .name ' "${CACHE}" | \
+      _fzf -m --tmux 90% --prompt='Roles> ' \
+      --preview-window=bottom:15% \
+        --preview "selected_name=\$(echo {} | cut -d '>' -f 2); \
+                  jq -r --arg name \"\$selected_name\" 'select(.name == \$name) | .description' ${CACHE}"
+                )
+      ROLES=($(echo $selected | cut -d '>' -f 2))
+    fi
+    (( $#ROLES )) || { echo "missing --roles" >&2; return 1; }
+
     echo "Roles to add..."
     for PRINT_ROLE in "${ROLES[@]}";
     do
       echo "✨ ${PRINT_ROLE}"
     done
 
-    echo -n "Insira a lista de usuarios separado por espaço "
-    read GCP_USERS
-    GCP_USERS=($(echo $GCP_USERS))
+    if (( ! $#GCP_USERS )); then
+      [[ -t 0 ]] || { echo "missing --users" >&2; return 1; }
+      echo -n "Insira a lista de usuarios separado por espaço "
+      read selected
+      GCP_USERS=(${=selected})
+    fi
 
     for USER_EMAIL in "${GCP_USERS[@]}";
     do
@@ -273,7 +262,9 @@ function iam_add {
         if echo "${USER_EMAIL}" | grep -qE "wppmediaservices|cherry|fbiz|wppmedia|wppcommerce";
         then
           echo "$USER_EMAIL is a user"
-        else;
+        elif (( ${SA_LIST[(Ie)$USER_EMAIL]} )); then
+          IS_SA="y"
+        elif [[ -t 0 && $#SA_LIST -eq 0 ]]; then
           echo -n "is SA [$USER_EMAIL] ? [Y/N] "
           read IS_SA
         fi
@@ -334,35 +325,36 @@ function appsflyer_url {
 
 
 #: SSH into a Compute Engine VM
-#: Usage: gce_connect
-#: Picks project and RUNNING instance (fzf) and runs gcloud compute ssh.
+#: Usage: gce_connect [--project <p>] [--instance <name>] [--command <cmd>]
+#:   --project   without it picks (fzf).
+#:   --instance  without it picks a RUNNING instance (fzf).
+#:   --command   runs the command over ssh and exits (non-interactive).
 function gce_connect {
 
-    project=$(gcloud projects list --format="value(projectId)" | fzf --tmux 90%)
-    gcloud compute ssh $(gcloud compute instances list  --project=$project --filter="status:RUNNING" --format="value(name)" | fzf --tmux 90%) --project $project
+    local -A o; zparseopts -D -E -A o -- -project: -instance: -command:
+    local project=${o[--project]#=} instance=${o[--instance]#=} cmd=${o[--command]#=}
+    project=${project:-$(gcloud projects list --format="value(projectId)" | _fzf --tmux 90%)}
+    [[ -n $project ]] || { echo "missing --project" >&2; return 1; }
+    instance=${instance:-$(gcloud compute instances list --project=$project --filter="status:RUNNING" --format="value(name)" | _fzf --tmux 90%)}
+    [[ -n $instance ]] || { echo "missing --instance" >&2; return 1; }
+    gcloud compute ssh $instance --project $project ${cmd:+--command="$cmd"}
 }
 
 #: List Cloud Function collection ids
-#: Usage: cloudfunction_collectionids
-#: Picks the project (fzf, excludes datarepository) and runs list_collectionid.py.
+#: Usage: cloudfunction_collectionids [--project <p>]
+#:   --project  without it picks (fzf, excludes datarepository).
+#: Runs list_collectionid.py.
 function cloudfunction_collectionids {
 
+  local -A o; zparseopts -D -E -A o -- -project:
+  local current_dir=$(pwd) project=${o[--project]#=} result
+  project=${project:-$(gcloud projects list --format="value(projectId)" --filter="NOT projectId ~ datarepository" | _fzf --tmux 90%)}
+  [[ -n $project ]] || { echo "missing --project" >&2; return 1; }
 
-  current_dir=$(pwd)
   cd $HOME/terminal/terminal_python/cloudfunction
-
-  project=$(gcloud projects list --format="value(projectId)" --filter="NOT projectId ~ datarepository" | fzf --tmux 90% )
-
   result=$(python list_collectionid.py $project)
-
-  if [[ $? == 0 ]]; then
-    echo "${result}"
-  else
-    echo $result
-  fi
-
+  echo "${result}"
   cd $current_dir
-
 
 }
 
@@ -447,16 +439,20 @@ function kms_encrypt {
 
 
 #: Send a JSON file as a Firestore document
-#: Usage: firestore_send_document <firestore_path>
+#: Usage: firestore_send_document <firestore_path> [--file <f>] [--project <p>]
 #:   <firestore_path>  required. E.g. collection/document
-#: Picks the file (fzf, relative to the current directory) and the project (fzf) and runs send_document.py.
+#:   --file     JSON file (relative to the current directory or absolute). Without it picks (fzf).
+#:   --project  without it picks (fzf).
+#: Runs send_document.py.
 function firestore_send_document {
   work_time
-  current_dir=$(pwd)
-
-  FNAME=$(fzf --tmux)
-  FNAME="$(pwd)/${FNAME}"
-  PROJECT=$(gcloud projects list --format="value(projectId)" | fzf --tmux)
+  local -A o; zparseopts -D -E -A o -- -file: -project:
+  local current_dir=$(pwd) FNAME=${o[--file]#=} PROJECT=${o[--project]#=} result
+  FNAME=${FNAME:-$(_fzf --tmux)}
+  [[ -n $FNAME ]] || { echo "missing --file" >&2; return 1; }
+  [[ $FNAME == /* ]] || FNAME="$(pwd)/${FNAME}"
+  PROJECT=${PROJECT:-$(gcloud projects list --format="value(projectId)" | _fzf --tmux)}
+  [[ -n $PROJECT ]] || { echo "missing --project" >&2; return 1; }
 
   cd $HOME/terminal/terminal_python/firestore_script
   result=$(python3 send_document.py $1 --project="${PROJECT}" --file="${FNAME}")
@@ -472,8 +468,6 @@ function firestore_send_document {
   fi;
 
   cd $current_dir
-
-
 
 }
 
@@ -520,39 +514,58 @@ function firestore_get_document {
 }
 
 #: Trigger Magrathea reports via Pub/Sub
-#: Usage: run_report_v2 [project]
-#:   [project]  optional. Without it, picks projects (fzf multi, excludes datarepository).
-#: For each project picks client/API/reports (fzf) and publishes to the magrathea-queue-manager topic.
+#: Usage: run_report_v2 [project] [--projects <p1,p2>] [--apis <a1,a2>] [--clients <c1,c2>] [--reports <r1,r2|all>]
+#:                      [--start <date|days-ago>] [--end <date|days-ago>] [--granularity <g>] [--creative-flow <error|all|pending>]
+#:                      [--collection-key <k>] [--collection-ids <i1,i2|all>]
+#:   [project]  optional, same as --projects. Without it picks projects (fzf multi, excludes datarepository).
+#:   --apis --clients --reports  comma lists; without them picks (fzf multi). Applied to every project.
+#:   --start --end  YYYY-MM-DD or number of days ago. Without them asks.
+#:   --granularity  day|week|month|year|aggregated|hour. Without it picks (fzf; fixed for apis in TRUNCATE_PERIOD).
+#:   --creative-flow  omit to NOT run the creative flow when non-interactive.
+#:   --collection-key  needed when the api defines several keys; --collection-ids  default asks (fzf).
+#: Non-interactive: pass every flag above that applies (missing ones fail instead of prompting).
+#: For each project publishes to the magrathea-queue-manager topic.
 function run_report_v2 {
 
-  current_dir=$(pwd)
+  local -A o; zparseopts -D -E -A o -- -projects: -apis: -clients: -reports: -start: -end: -granularity: -creative-flow: -collection-key: -collection-ids:
+  local current_dir=$(pwd) PROJECTS=(${(s:,:)${o[--projects]#=}}) APIS CLIENTS REPORTS PROJECT_ID API CLIENT PAYLOAD_FILE
   cd $HOME/terminal/terminal_python
 
-  if [[ "$#" != "0" ]]; then
+  [[ -n $1 ]] && PROJECTS=($1)
+  (( $#PROJECTS )) || PROJECTS=(${(f)"$(gcloud projects list --format='value(projectId)' --filter='NOT projectId ~ datarepository' | _fzf --tmux 90% -m --prompt='Project> ')"})
+  (( $#PROJECTS )) || { echo "missing --projects" >&2; cd "${current_dir}"; return 1; }
 
-      PROJECTS=($1)
-
-  else
-    PROJECTS=($(gcloud projects list --format="value(projectId)" --filter="NOT projectId ~ datarepository" | fzf --tmux 90% -m --prompt="Project> "))
-  fi
+  [[ -n ${o[--start]} ]] && export RR_START=${o[--start]#=}
+  [[ -n ${o[--end]} ]] && export RR_END=${o[--end]#=}
+  [[ -n ${o[--granularity]} ]] && export RR_GRANULARITY=${o[--granularity]#=}
+  [[ -n ${o[--creative-flow]} ]] && export RR_CREATIVE_FLOW=${o[--creative-flow]#=}
+  [[ -n ${o[--collection-key]} ]] && export RR_COLLECTION_KEY=${o[--collection-key]#=}
+  [[ -n ${o[--collection-ids]} ]] && export RR_COLLECTION_IDS=${o[--collection-ids]#=}
+  [[ -t 2 ]] || export RR_NONINTERACTIVE=1
 
   for PROJECT_ID in "${PROJECTS[@]}";
   do
-    for API in $(python $HOME/terminal/terminal_python/firestore_script/search_apis.py "${PROJECT_ID}" | fzf --tmux -m --prompt="APIs for project [${PROJECT_ID}]> ");
+    APIS=(${(s:,:)${o[--apis]#=}})
+    (( $#APIS )) || APIS=(${(f)"$(python $HOME/terminal/terminal_python/firestore_script/search_apis.py "${PROJECT_ID}" | _fzf --tmux -m --prompt="APIs for project [${PROJECT_ID}]> ")"})
+    (( $#APIS )) || { echo "missing --apis" >&2; cd "${current_dir}"; return 1; }
+    for API in $APIS;
     do
-
-      for CLIENT in $(python "${HOME}/terminal/terminal_python/firestore_script/search_clients.py" "${PROJECT_ID}" | fzf --tmux -m --prompt="Clients for project [${PROJECT_ID}]> ");
+      CLIENTS=(${(s:,:)${o[--clients]#=}})
+      (( $#CLIENTS )) || CLIENTS=(${(f)"$(python "${HOME}/terminal/terminal_python/firestore_script/search_clients.py" "${PROJECT_ID}" | _fzf --tmux -m --prompt="Clients for project [${PROJECT_ID}]> ")"})
+      (( $#CLIENTS )) || { echo "missing --clients" >&2; cd "${current_dir}"; return 1; }
+      for CLIENT in $CLIENTS;
       do
 
-        REPORTS=($(python "${HOME}/terminal/terminal_python/firestore_script/search_report.py" "${PROJECT_ID}" "${CLIENT}" "${API}" | fzf --tmux -m --prompt="[${PROJECT_ID}] Reports for [${CLIENT} - ${API}]> "))
-        REPORTS=$(IFS=, ; echo "${REPORTS[*]}")
-        python $HOME/terminal/terminal_python/run_report_v2.py "${PROJECT_ID}" "${CLIENT}" "${API}" "${REPORTS}"
+        REPORTS=(${(s:,:)${o[--reports]#=}})
+        (( $#REPORTS )) || REPORTS=(${(f)"$(python "${HOME}/terminal/terminal_python/firestore_script/search_report.py" "${PROJECT_ID}" "${CLIENT}" "${API}" | _fzf --tmux -m --prompt="[${PROJECT_ID}] Reports for [${CLIENT} - ${API}]> ")"})
+        (( $#REPORTS )) || { echo "missing --reports" >&2; cd "${current_dir}"; return 1; }
+        python $HOME/terminal/terminal_python/run_report_v2.py "${PROJECT_ID}" "${CLIENT}" "${API}" "${(j:,:)REPORTS}"
       done
 
 
     done
 
-      for PAYLOAD_FILE in /tmp/run_report_v2*.json;
+      for PAYLOAD_FILE in /tmp/run_report_v2*.json(N);
       do
         gcloud pubsub topics publish magrathea-queue-manager --project=$PROJECT_ID  --message="$(cat "${PAYLOAD_FILE}" | jq -c)"
         jq '.' "${PAYLOAD_FILE}"
@@ -561,34 +574,28 @@ function run_report_v2 {
 
   done
 
+  unset RR_START RR_END RR_GRANULARITY RR_CREATIVE_FLOW RR_COLLECTION_KEY RR_COLLECTION_IDS RR_NONINTERACTIVE
   cd "${current_dir}"
-
 
 }
 
 
 
 #: Trigger a Magrathea report via run_report.py
-#: Usage: run_report [project]
+#: Usage: run_report [project] [--project <p>]
 #:   [project]  optional. Without it, picks the project (fzf, excludes datarepository).
+#: INTERACTIVE ONLY (run_report.py asks dates/report/collection). For automation use run_report_v2 with flags.
 #: Generates report_tmp.json and publishes to the magrathea-queue-manager topic.
 function run_report {
   work_time
-  current_dir=$(pwd)
+  local -A o; zparseopts -D -E -A o -- -project:
+  local current_dir=$(pwd) project
+  project=${o[--project]#=}; project=${project:-$1}
+  [[ -t 2 ]] || { echo "run_report is interactive only; use run_report_v2 with flags" >&2; return 1; }
   cd $HOME/terminal/terminal_python
 
-
-  if [[ "$#" != "0" ]]; then
-
-      project=$(echo $1)
-      python run_report.py $1
-
-  else
-      project=$(gcloud projects list --format="value(projectId)" --filter="NOT projectId ~ datarepository" | fzf --tmux 90% )
-      python run_report.py $project
-  fi
-
-
+  project=${project:-$(gcloud projects list --format="value(projectId)" --filter="NOT projectId ~ datarepository" | fzf --tmux 90% )}
+  python run_report.py $project
 
   pubsub_payload=$(cat report_tmp.json)
 
@@ -610,13 +617,20 @@ function run_report {
 
 
 #: Export the env vars of a Cloud Function
-#: Usage: gcp_function_copy_envs
-#: Picks project, function and region (fzf) and writes the variables to gcp_env.json in the current directory.
+#: Usage: gcp_function_copy_envs [--project <p>] [--function <name>] [--region <r>]
+#:   Without a flag, picks it (fzf). Writes the variables to gcp_env.json in the current directory
+#:   and copies a python loader snippet to the clipboard.
 function gcp_function_copy_envs {
 
-  project_id=$(gcloud projects list --format="value(projectId)" | fzf --tmux );
-  function_name=$(gcloud functions list --format="value(name)" --project "${project_id}" | fzf --tmux  | sed "s/-/_/g");
-  selected_region=$(printf "%s\n" "${GCP_REGIONS[@]}"  | fzf)
+  local -A o; zparseopts -D -E -A o -- -project: -function: -region:
+  local project_id=${o[--project]#=} function_name=${o[--function]#=} selected_region=${o[--region]#=}
+  project_id=${project_id:-$(gcloud projects list --format="value(projectId)" | _fzf --tmux)}
+  [[ -n $project_id ]] || { echo "missing --project" >&2; return 1; }
+  function_name=${function_name:-$(gcloud functions list --format="value(name)" --project "${project_id}" | _fzf --tmux)}
+  [[ -n $function_name ]] || { echo "missing --function" >&2; return 1; }
+  function_name=${function_name//-/_}
+  selected_region=${selected_region:-$(printf "%s\n" "${GCP_REGIONS[@]}" | _fzf)}
+  [[ -n $selected_region ]] || { echo "missing --region" >&2; return 1; }
   gcloud functions describe "${function_name}" --project="${project_id}" --format=json  --region="${selected_region}" | jq  ".serviceConfig.environmentVariables" > gcp_env.json
 
   echo '''

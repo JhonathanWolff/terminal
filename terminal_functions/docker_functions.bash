@@ -9,10 +9,18 @@ function docker_run_rm_terminal {
 }
 
 #: Open bash in a running container
-#: Usage: dcc
-#: Lists running containers (fzf) and runs docker exec -it <container> bash.
+#: Usage: dcc [--container <name>] [--command <cmd>]
+#:   --container  without it lists running containers (fzf).
+#:   --command    runs the command with docker exec (non-interactive) instead of an interactive bash.
 function dcc {
 
-    container_name=$(docker ps --format '{{ .Names }}' | fzf --tmux 90%)
-    docker exec -it $container_name bash
+    local -A o; zparseopts -D -E -A o -- -container: -command:
+    local container_name=${o[--container]#=} cmd=${o[--command]#=}
+    container_name=${container_name:-$(docker ps --format '{{ .Names }}' | _fzf --tmux 90%)}
+    [[ -n $container_name ]] || { echo "missing --container" >&2; return 1; }
+    if [[ -n $cmd ]]; then
+      docker exec $container_name bash -c "$cmd"
+    else
+      docker exec -it $container_name bash
+    fi
 }

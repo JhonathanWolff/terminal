@@ -1,24 +1,33 @@
 #@ Dataform
 
 #: Show Dataform compilation errors
-#: Usage: dt_log
-#: Picks region, project and repository (fzf), fetches compilationResults with errors from the API
-#: and opens the JSON in nvim (temp file deleted on close).
+#: Usage: dt_log [--region <r>] [--project <p>] [--repository <repo>] [--out <file>]
+#:   Without a flag, picks it (fzf). Fetches compilationResults with errors from the API.
+#:   --out  writes the JSON to <file> and prints it (no nvim). Without it opens a temp file in nvim.
 function dt_log {
 
-    REGION=$(printf "%s\n" "${GCP_REGIONS[@]}" | fzf --tmux 90% --prompt="Region for Project> ")
-    PROJECT=$(gcloud projects list --format="value(projectId)" | fzf --tmux 90% --prompt="Project for Dataform> ")
+    local -A o; zparseopts -D -E -A o -- -region: -project: -repository: -out:
+    local REGION=${o[--region]#=} PROJECT=${o[--project]#=} REPOSITORY=${o[--repository]#=} OUT=${o[--out]#=}
+    REGION=${REGION:-$(printf "%s\n" "${GCP_REGIONS[@]}" | _fzf --tmux 90% --prompt="Region for Project> ")}
+    [[ -n $REGION ]] || { echo "missing --region" >&2; return 1; }
+    PROJECT=${PROJECT:-$(gcloud projects list --format="value(projectId)" | _fzf --tmux 90% --prompt="Project for Dataform> ")}
+    [[ -n $PROJECT ]] || { echo "missing --project" >&2; return 1; }
 
-    BASE_URL="https://dataform.googleapis.com/v1beta1"
-    TOKEN=$(gcloud auth print-access-token)
+    local BASE_URL="https://dataform.googleapis.com/v1beta1"
+    local TOKEN=$(gcloud auth print-access-token)
 
+    REPOSITORY=${REPOSITORY:-$(curl -s -H "Authorization: Bearer ${TOKEN}" "${BASE_URL}/projects/${PROJECT}/locations/${REGION}/repositories" | jq  -r ".repositories[].name" | rev | cut -d "/" -f 1 | rev | _fzf --tmux 90% --prompt="Repository> ")}
+    [[ -n $REPOSITORY ]] || { echo "missing --repository" >&2; return 1; }
+    local HEADER="Authorization: Bearer ${TOKEN}"
+    local file=${OUT:-/tmp/dataform_erros.json}
 
-    REPOSITORY=$(curl -H "Authorization: Bearer ${TOKEN}" "${BASE_URL}/projects/${PROJECT}/locations/${REGION}/repositories" | jq  -r ".repositories[].name" | rev | cut -d "/" -f 1 | rev | fzf --tmux 90% --prompt="Repository> ")
-    HEADER="Authorization: Bearer ${TOKEN}"
-
-    curl -H "${HEADER}" "${BASE_URL}/projects/${PROJECT}/locations/${REGION}/repositories/${REPOSITORY}/compilationResults/" | jq ".compilationResults[] | select(has(\"compilationErrors\")) | ." > "/tmp/dataform_erros.json"
-    nvim "/tmp/dataform_erros.json"
-    rm "/tmp/dataform_erros.json"
+    curl -s -H "${HEADER}" "${BASE_URL}/projects/${PROJECT}/locations/${REGION}/repositories/${REPOSITORY}/compilationResults/" | jq ".compilationResults[] | select(has(\"compilationErrors\")) | ." > "${file}"
+    if [[ -n $OUT ]]; then
+        cat "${file}"
+    else
+        nvim "${file}"
+        rm "${file}"
+    fi
 
 }
 
@@ -66,10 +75,17 @@ function dt_init {
 
 
 #: Prepare a Dataform project for testing in the 'test' schema
-#: Usage: dt_config
+#: Usage: dt_config [--branch <name>]
+#:   --branch  branch name (created as test/<name>). Without it asks (read).
 #: Same setup as dt_init (npmrc, npm i, init-creds), then runs dt_rename (schema -> test),
-#: asks for the branch name, creates test/<name>, compiles and commits 'Database Rename' if it compiles.
+#: creates test/<name>, compiles and commits 'Database Rename' if it compiles.
 function dt_config {
+
+    local -A o; zparseopts -D -E -A o -- -branch:
+    local branch_name=${o[--branch]#=}
+    if [[ -z $branch_name ]]; then
+        [[ -t 0 ]] || { echo "missing --branch" >&2; return 1; }
+    fi
 
     rm -rf node_modules/ package-lock.json
     echo "@datasync:registry=https://us-central1-npm.pkg.dev/hitchhikers-magrathea/datasync-nodejs-repository/" > ".npmrc"
@@ -83,10 +99,12 @@ function dt_config {
     dataform init-creds
 
     dt_rename
-    clear
-    figlet -f "slant" "Dataform Tester"
-    printf "%s" "Insira o nome da branch  test/"
-    read branch_name
+    if [[ -z $branch_name ]]; then
+        clear
+        figlet -f "slant" "Dataform Tester"
+        printf "%s" "Insira o nome da branch  test/"
+        read branch_name
+    fi
 
 
     git checkout -b "test/${branch_name}"

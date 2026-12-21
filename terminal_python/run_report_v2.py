@@ -23,13 +23,21 @@ TRUNCATE_PERIOD = {
 
 CREATIVE_FLOW = ["error", "all", "pending"]
 
+NONINTERACTIVE = bool(os.environ.get("RR_NONINTERACTIVE"))
+
 
 def run(project: str, cliente: str, api_selecionada: str, reports: list):
 
     creative_flow = None
-    if get_fzf("\n".join(["NOT run Creative Flow", "Run Creative Flow"])) == "Run Creative Flow":
-        creative_flow = get_fzf("\n".join(CREATIVE_FLOW))
-        creative_flow = {"creative_flow": {"reprocess": creative_flow}}
+    env_flow = os.environ.get("RR_CREATIVE_FLOW")
+    if env_flow or NONINTERACTIVE:
+        run_flow = env_flow
+    elif get_fzf("\n".join(["NOT run Creative Flow", "Run Creative Flow"])) == "Run Creative Flow":
+        run_flow = get_fzf("\n".join(CREATIVE_FLOW))
+    else:
+        run_flow = None
+    if run_flow:
+        creative_flow = {"creative_flow": {"reprocess": run_flow}}
 
     with open("apis_configs/definitions.json", "r", encoding="utf8") as f:
         apis = json.load(f)
@@ -38,8 +46,8 @@ def run(project: str, cliente: str, api_selecionada: str, reports: list):
         sys.stdout.write("Api nao configurada " + api_selecionada)
         exit(1)
 
-    start = input("Date Start : ").strip()
-    end = input("Date end : ").strip()
+    start = ask("RR_START", "Date Start : ")
+    end = ask("RR_END", "Date end : ")
     date_validation = r"\d{4}-\d{2}-\d{2}"
     format_date = "%Y-%m-%d"
 
@@ -70,7 +78,7 @@ def run(project: str, cliente: str, api_selecionada: str, reports: list):
     if TRUNCATE_PERIOD.get(api_selecionada):
         granularity_select = TRUNCATE_PERIOD.get(api_selecionada)
     else:
-        granularity_select = get_fzf("\n".join(GRANULARITY))
+        granularity_select = os.environ.get("RR_GRANULARITY") or get_fzf("\n".join(GRANULARITY))
 
     start += " 00:00:00"
     end += " 23:59:59"
@@ -79,7 +87,7 @@ def run(project: str, cliente: str, api_selecionada: str, reports: list):
     api_resource = info_api["resource"]
     collection_key = info_api["collection_id"]
     if isinstance(collection_key, list):
-        collection_key = get_fzf("\n".join(collection_key))
+        collection_key = os.environ.get("RR_COLLECTION_KEY") or get_fzf("\n".join(collection_key))
 
     collection_path = f"clients/{cliente}/endpoints/{api_selecionada}/{collection_key}"
 
@@ -94,7 +102,12 @@ def run(project: str, cliente: str, api_selecionada: str, reports: list):
     else:
         firestore_ids += "\nall"
 
-    collection_id_select = get_multi_fzf(firestore_ids)
+    if os.environ.get("RR_COLLECTION_IDS"):
+        collection_id_select = os.environ["RR_COLLECTION_IDS"].split(",")
+    elif NONINTERACTIVE:
+        collection_id_select = ["all"]
+    else:
+        collection_id_select = get_multi_fzf(firestore_ids)
 
     if collection_id_select[0] == "all":
         collection_id_select = None
@@ -214,7 +227,21 @@ def get_multi_fzf(text):
     return result.split("\n")
 
 
+def ask(env_name, prompt):
+    value = os.environ.get(env_name)
+    if value is None:
+        if NONINTERACTIVE:
+            sys.stdout.write(f"missing {env_name}\n")
+            exit(1)
+        value = input(prompt)
+    return value.strip()
+
+
 def get_fzf(text):
+
+    if NONINTERACTIVE:
+        sys.stdout.write("Entrada necessaria em modo nao interativo (faltou flag)\n")
+        exit(1)
 
     result = (subprocess.Popen(f'echo "{text}" | fzf --tmux ', shell=True, stdout=subprocess.PIPE).
               stdout.read().decode("utf8").replace("\n", "").strip())
