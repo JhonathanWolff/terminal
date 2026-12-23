@@ -107,7 +107,7 @@ function help {
       if (doc != "") print sec "\t" name "\t" doc
       doc = ""
     }
-  ' "$HOME/terminal/terminal_functions"/*.bash | sort -t$'\t' -k1,1 -k2,2 |
+  ' "$HOME/terminal/terminal_functions"/*.bash "${WORK:-$HOME/work}"/github/script_utils/terminal_scripts/*.bash(N) | sort -t$'\t' -k1,1 -k2,2 |
   awk -F'\t' -v a1="$a1" -v a2="$a2" '
     { n++; sec[n] = $1; name[n] = $2; doc[n] = $3; if (tolower($1) == a1) isSec = 1 }
     function detail(i,   k, parts, c) {
